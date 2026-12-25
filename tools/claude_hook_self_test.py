@@ -14,12 +14,18 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-CLAUDE_SETTINGS = ROOT / ".claude" / "settings.json"
+DEFAULT_CLAUDE_SETTINGS = ROOT / "docs" / "examples" / "claude_settings.example.json"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Verify repo-local Claude Code hook commands with a temporary inbox/save."
+        description="Verify Claude Code hook commands from a settings JSON with a temporary inbox/save."
+    )
+    parser.add_argument(
+        "--settings",
+        type=Path,
+        default=DEFAULT_CLAUDE_SETTINGS,
+        help="Hook settings JSON to verify. Defaults to docs/examples/claude_settings.example.json.",
     )
     parser.add_argument(
         "--skip-godot",
@@ -29,7 +35,7 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        run_self_test(skip_godot=args.skip_godot)
+        run_self_test(settings_path=args.settings, skip_godot=args.skip_godot)
     except SelfTestError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
@@ -42,8 +48,8 @@ class SelfTestError(RuntimeError):
     pass
 
 
-def run_self_test(skip_godot: bool = False) -> None:
-    hook_commands = _load_hook_commands()
+def run_self_test(settings_path: Path = DEFAULT_CLAUDE_SETTINGS, skip_godot: bool = False) -> None:
+    hook_commands = _load_hook_commands(settings_path)
     with tempfile.TemporaryDirectory(prefix="code-village-hook-") as tmp:
         tmp_dir = Path(tmp)
         inbox = tmp_dir / "hook_events.jsonl"
@@ -106,10 +112,11 @@ def run_self_test(skip_godot: bool = False) -> None:
         _assert_safe_payload(save_data, "save")
 
 
-def _load_hook_commands() -> dict[str, str]:
-    if not CLAUDE_SETTINGS.exists():
-        raise SelfTestError(".claude/settings.json is missing.")
-    settings = json.loads(CLAUDE_SETTINGS.read_text(encoding="utf-8"))
+def _load_hook_commands(settings_path: Path = DEFAULT_CLAUDE_SETTINGS) -> dict[str, str]:
+    resolved = settings_path.expanduser()
+    if not resolved.exists():
+        raise SelfTestError(f"Claude Code hook settings JSON is missing: {resolved}")
+    settings = json.loads(resolved.read_text(encoding="utf-8"))
     hooks = settings.get("hooks", {})
     commands: dict[str, str] = {}
     for hook_name in ("SessionStart", "Stop"):

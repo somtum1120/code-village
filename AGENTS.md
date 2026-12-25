@@ -30,6 +30,7 @@ Godot 4 local-first 2D village game where development activity can grow a small 
 - `scripts/dialogue/resident_message_provider.gd`: resident dialogue copy
 - `tools/`: `code_village_event.py`, `compact_claude_inbox.py`, `claude_hook_self_test.py`, `claude_hook_status.py`, `validate_asset_manifest.py`, `dev_debug.py`, `verify_macos_export.py`, `capture_mvp_screenshots.py`
 - `.github/workflows/ci.yml`: secret-free Python / manifest / lint CI on `ubuntu-latest`
+- `docs/examples/claude_settings.example.json`: Claude Code hook settings template (do not commit `.claude/`, `.agents/`, or `CLAUDE.md` in this public repo)
 
 ## Project rules
 

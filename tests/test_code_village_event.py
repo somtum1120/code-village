@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools" / "code_village_event.py"
 SELF_TEST = ROOT / "tools" / "claude_hook_self_test.py"
-CLAUDE_SETTINGS = ROOT / ".claude" / "settings.json"
+CLAUDE_SETTINGS = ROOT / "docs" / "examples" / "claude_settings.example.json"
 
 
 class CodeVillageEventToolTests(unittest.TestCase):

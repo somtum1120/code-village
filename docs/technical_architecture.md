@@ -190,7 +190,7 @@ Claude Code hook や手動コマンドは `tools/code_village_event.py` を呼�
 - raw session id
 - token / credential
 
-この repo の `.claude/settings.json` は `SessionStart` と `Stop` hook から `tools/code_village_event.py` を呼ぶ。hook command は外部送信せず、失敗しても Claude Code の作業を止めないようにする。
+フック設定テンプレート `docs/examples/claude_settings.example.json` は `SessionStart` と `Stop` hook から `tools/code_village_event.py` を呼ぶ（公開 repo には `.claude/settings.json` を置かない）。hook command は外部送信せず、失敗しても Claude Code の作業を止めないようにする。
 
 Godot 側は `ClaudeCodeActivityIngestor` が未取り込み event id だけを読み、`ActivityEvent` に変換する。起動時と約 10 秒ごとに自動取り込みし、手動 `Import Claude Events` も残す。
 

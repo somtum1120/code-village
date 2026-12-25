@@ -201,7 +201,7 @@ GitHub Issues を現在の作業単位にする。このファイルは完了済
 54. First-run free-user aha loop
    - Evidence: `village_started -> plaza_decorated`, `Start Village` onboarding event, plaza growth unit assertions, and no Git/Claude activity spoofing
 55. Python / manifest CI and one-command agent check script (Issue #4 partial)
-   - Evidence: `.github/workflows/ci.yml` (secret-free `ubuntu-latest` Python 3.12 + `ruff`), `scripts/check.sh` (`--agent`, `--skip-godot`, `--with-export`, `--require-ruff`, `--require-pyright`), POSIX `/bin/sh` hook test runner portability, and restored `.claude/settings.json` local hook config
+   - Evidence: `.github/workflows/ci.yml` (secret-free `ubuntu-latest` Python 3.12 + `ruff`), `scripts/check.sh` (`--agent`, `--skip-godot`, `--with-export`, `--require-ruff`, `--require-pyright`), POSIX `/bin/sh` hook test runner portability, and hook settings template moved to `docs/examples/claude_settings.example.json` (no `.claude/` directory in repo)
 56. Two-step Delete Save confirmation UI (Issue #9)
    - Evidence: `MainHUD` inline `DeleteSaveConfirmRow` (`Confirm Delete` / `Cancel`, auto-reset on Settings toggle) and `_test_main_hud_delete_save_confirmation()` in `tests/run_unit_tests.gd`
 57. `main.gd` phase-1 responsibility split (Issue #11 partial)

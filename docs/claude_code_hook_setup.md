@@ -4,13 +4,13 @@
 
 Code Village の主入力は Claude Code hook が明示的に書くローカル activity inbox。Git は任意。hook は外部送信せず、`tools/code_village_event.py` が allowlist されたメタデータだけを JSONL に追記する。
 
-公式 hook 仕様は Claude Code の hook documentation を確認する。設定形式は変わる可能性があるため、この repo の `.claude/settings.json` は MVP 用の最小構成として扱う。
+公式 hook 仕様は Claude Code の hook documentation を確認する。設定形式は変わる可能性があるため、公開リポジトリには `.claude/settings.json` を同梱せず、サンプルテンプレートを `docs/examples/claude_settings.example.json` に置いている（第三者のクローン環境で不要なフック確認が発火しないようにするため）。
 
 - Official docs: `https://docs.anthropic.com/en/docs/claude-code/hooks`
 
-## この repo の設定
+## フック設定テンプレート
 
-`.claude/settings.json` は次のイベントを使う。
+`docs/examples/claude_settings.example.json` は次のイベントを使う。
 
 - `SessionStart`: `claude_code_session` を書く
 - `Stop`: `claude_code_turn_completed` を書く
@@ -212,13 +212,13 @@ python3 -m unittest tests/test_code_village_event.py
 
 このテストは一時 inbox に CLI で Claude Code event を書き、`CODE_VILLAGE_SAVE_PATH` で一時保存先を指定して Godot を起動する。期待値は、Git repo が未登録でも工房と花が増え、prompt / response / raw path / raw session id が保存されないこと。`auto_import_claude_events=false` の保存データでは、起動時に inbox event を自動取り込みしないことも確認する。
 
-同じ test suite は `.claude/settings.json` の hook command 文字列も一時環境で実行する。`CLAUDE_PROJECT_DIR` と `CODE_VILLAGE_ACTIVITY_INBOX` を一時値に差し替え、`SessionStart` / `Stop` command が安全な inbox event を書き、その inbox から Godot 起動時に村が育つことを確認する。
+同じ test suite は `docs/examples/claude_settings.example.json` の hook command 文字列も一時環境で実行する。`CLAUDE_PROJECT_DIR` と `CODE_VILLAGE_ACTIVITY_INBOX` を一時値に差し替え、`SessionStart` / `Stop` command が安全な inbox event を書き、その inbox から Godot 起動時に村が育つことを確認する。
 
 この検証は Claude Code 本体の hook 発火そのものを代替しない。実機 dogfood では、Claude Code session を開始/終了したあとに inbox が増えることを別途確認する。
 
 ## Self-test CLI
 
-unittest より短い導線として、repo-local hook 設定だけを確認する self-test がある。
+unittest より短い導線として、hook テンプレート（既定 `docs/examples/claude_settings.example.json`、`--settings` で任意パス指定可）を確認する self-test がある。
 
 ```bash
 python3 tools/claude_hook_self_test.py
@@ -226,7 +226,7 @@ python3 tools/claude_hook_self_test.py
 
 この CLI は以下を一時ディレクトリだけで検査する。
 
-- `.claude/settings.json` の `SessionStart` / `Stop` command を実行できる
+- `docs/examples/claude_settings.example.json`（または `--settings` 指定ファイル）の `SessionStart` / `Stop` command を実行できる
 - temporary inbox に `claude_code_session` / `claude_code_turn_completed` が書かれる
 - prompt / response / raw path / raw session id が inbox に残らない
 - Godot 起動時に temporary inbox から Git なしで村状態が育つ
@@ -249,7 +249,7 @@ python3 tools/claude_hook_status.py
 python3 tools/claude_hook_status.py --settings ~/.claude/settings.json
 ```
 
-この CLI は以下だけを読む。既定では repo-local `.claude/settings.json` を見る。global user hook を確認する場合は `--settings ~/.claude/settings.json` を付ける。
+この CLI は以下だけを読む。既定ではテンプレート `docs/examples/claude_settings.example.json` を見る。global user hook を確認する場合は `--settings ~/.claude/settings.json` を付ける。
 
 - 指定された Claude Code settings JSON
 - Code Village activity inbox
@@ -275,7 +275,7 @@ python3 tools/claude_hook_status.py --settings ~/.claude/settings.json --require
 
 - ゲーム内保存: Settings の `Delete Local Save`
 - inbox: `tools/code_village_event.py --print-path` で場所を確認して JSONL を削除
-- hook: `.claude/settings.json` の hooks を削除またはリネーム
+- hook: `~/.claude/settings.json` に追加した hooks を削除またはリネーム
 
 ## 禁止事項
 

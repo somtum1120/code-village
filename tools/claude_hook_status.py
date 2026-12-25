@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CLAUDE_SETTINGS = ROOT / ".claude" / "settings.json"
+DEFAULT_CLAUDE_SETTINGS = ROOT / "docs" / "examples" / "claude_settings.example.json"
 DEFAULT_INBOX = Path.home() / "Library/Application Support/Code Village/activity_inbox/claude_code_events.jsonl"
 DEFAULT_SAVE = Path.home() / "Library/Application Support/Godot/app_userdata/Code Village/code_village_save.json"
 ALLOWED_EVENT_TYPES = {"claude_code_session", "claude_code_turn_completed"}
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         "--settings",
         type=Path,
         default=Path(os.environ.get("CODE_VILLAGE_CLAUDE_SETTINGS", DEFAULT_CLAUDE_SETTINGS)),
-        help="Claude Code settings JSON to inspect. Use ~/.claude/settings.json for global user hooks.",
+        help="Claude Code settings JSON to inspect. Defaults to docs/examples/claude_settings.example.json; use ~/.claude/settings.json for global user hooks.",
     )
     parser.add_argument("--inbox", type=Path, default=Path(os.environ.get("CODE_VILLAGE_ACTIVITY_INBOX", DEFAULT_INBOX)))
     parser.add_argument("--save", type=Path, default=_default_save_path())

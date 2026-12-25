@@ -7,7 +7,7 @@ Code Village はローカルファーストなアンビエントゲームであ�
 ## 読むデータ
 
 - Claude Code hook / 手動コマンドが明示的に書いたローカル activity inbox
-- `.claude/settings.json` の repo-local hook が書いた activity inbox
+- ユーザーが明示設定したフック（テンプレート: `docs/examples/claude_settings.example.json`）が書いた activity inbox
 - Claude Code activity event type
 - event timestamp
 - raw path を basename に丸めた短い project label
@@ -85,7 +85,7 @@ repo path は個人情報になり得る。設定画面とこの文書で説明�
 
 MVP 実装では `store_commit_messages=false`, `store_file_names=false`, `enable_external_network=false`, `auto_import_claude_events=true` を既定値にする。auto import はローカル inbox の読み取りのみで、外部送信ではない。Settings の `Auto import local Claude events` で off にすると、起動時と定期タイマーの自動取り込みを止める。手動 import は残す。
 
-`tests/test_code_village_event.py` は `.claude/settings.json` の hook command 文字列を一時 inbox で実行し、prompt / response / raw path / raw session id が保存されないことを検証する。auto import off の保存データでは、起動時に inbox event が取り込まれないことも検証する。
+`tests/test_code_village_event.py` は `docs/examples/claude_settings.example.json` の hook command 文字列を一時 inbox で実行し、prompt / response / raw path / raw session id が保存されないことを検証する。auto import off の保存データでは、起動時に inbox event が取り込まれないことも検証する。
 
 ## 外部送信
 
@@ -99,7 +99,7 @@ Settings の `Remove Current Repo` から、保存データ内の登録 repo pat
 
 Claude Code activity inbox 自体は `tools/code_village_event.py --print-path` で場所を確認し、必要ならその JSONL ファイルを削除できる。
 
-repo-local hook を止めたい場合は `.claude/settings.json` の hooks を削除またはリネームする。
+フックを止めたい場合は `~/.claude/settings.json` に追加した hooks を削除またはリネームする。
 
 ## 常駐モードと音のプライバシー
 
