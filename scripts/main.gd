@@ -2,12 +2,14 @@ extends Node2D
 
 const ActivityEventScript = preload("res://scripts/activity/activity_event.gd")
 const ClaudeCodeActivityIngestorScript = preload("res://scripts/activity/claude_code_activity_ingestor.gd")
+const ClaudeInboxCoordinatorScript = preload("res://scripts/activity/claude_inbox_coordinator.gd")
 const GitActivityScannerScript = preload("res://scripts/activity/git_activity_scanner.gd")
 const RepositoryConfigScript = preload("res://scripts/config/repository_config.gd")
 const ResidentMessageProviderScript = preload("res://scripts/dialogue/resident_message_provider.gd")
 const SaveManagerScript = preload("res://scripts/save/save_manager.gd")
 const UserSettingsScript = preload("res://scripts/config/user_settings.gd")
 const GrowthRuleEngineScript = preload("res://scripts/village/growth_rule_engine.gd")
+const VillageSessionServiceScript = preload("res://scripts/village/village_session_service.gd")
 const VillageStateScript = preload("res://scripts/village/village_state.gd")
 
 const CLAUDE_INBOX_POLL_INTERVAL := 10.0
@@ -17,9 +19,11 @@ const CLAUDE_INBOX_POLL_INTERVAL := 10.0
 
 var save_manager
 var claude_ingestor = ClaudeCodeActivityIngestorScript.new()
+var claude_inbox_coordinator = ClaudeInboxCoordinatorScript.new(claude_ingestor)
 var scanner = GitActivityScannerScript.new()
 var growth_rule_engine = GrowthRuleEngineScript.new()
 var resident_message_provider = ResidentMessageProviderScript.new()
+var village_session_service = VillageSessionServiceScript.new(growth_rule_engine, resident_message_provider)
 var save_data: Dictionary = {}
 var village_state = VillageStateScript.new()
 var claude_inbox_timer: Timer
@@ -122,33 +126,23 @@ func _on_claude_inbox_timer_timeout() -> void:
 	_import_claude_code_events(false)
 
 func _import_claude_code_events(show_empty_status: bool = true) -> void:
-	var settings = UserSettingsScript.new().load_from_dict(Dictionary(save_data.get("settings", {})))
-	if not settings.auto_import_claude_events and not show_empty_status:
+	var result: Dictionary = claude_inbox_coordinator.import_into_save(save_data, show_empty_status)
+	if bool(result.get("skipped_by_setting", false)):
 		return
-
-	var imported_ids: Array = Array(save_data.get("imported_activity_event_ids", []))
-	var known_ids := _known_claude_activity_event_ids(imported_ids)
-	var checkpoint := Dictionary(save_data.get("claude_activity_import_checkpoint", {}))
-	var result := claude_ingestor.import_events(known_ids, checkpoint)
-	if not result["ok"]:
+	if not bool(result.get("ok", false)):
 		if show_empty_status:
-			hud.set_status("Claude inbox import failed: %s" % String(Array(result["errors"]).front()))
+			hud.set_status("Claude inbox import failed: %s" % String(Array(result.get("errors", [])).front()))
 		return
-	var events := Array(result["events"])
-	var new_ids := Array(result["imported_ids"])
-	if bool(result.get("checkpoint_changed", false)):
-		save_data["claude_activity_import_checkpoint"] = Dictionary(result.get("checkpoint", {}))
-		if events.is_empty():
-			_save()
+	var events := Array(result.get("events", []))
 	if events.is_empty():
+		if bool(result.get("checkpoint_changed", false)):
+			_save()
 		if show_empty_status:
 			_add_rest_message_if_needed()
 			_save()
 			_refresh_views()
-			hud.set_status("No new Claude Code events. Inbox: %s" % String(result["inbox_path"]))
+			hud.set_status("No new Claude Code events. Inbox: %s" % String(result.get("inbox_path", "")))
 		return
-	imported_ids = _push_recent_imported_ids(imported_ids, new_ids)
-	save_data["imported_activity_event_ids"] = imported_ids
 	_apply_activity_events(events)
 	var prefix := "Imported" if show_empty_status else "Auto imported"
 	hud.set_status("%s %d Claude Code event(s)." % [prefix, events.size()])
@@ -232,41 +226,16 @@ func _show_save_recovery_status_if_needed() -> void:
 	hud.set_status("Local save recovered. Using safe defaults.")
 
 func _apply_activity_events(activity_events: Array) -> void:
-	var growth_events = growth_rule_engine.generate_growth_events(activity_events)
-	var stored_activity: Array = Array(save_data.get("activity_events", []))
-	var stored_growth: Array = Array(save_data.get("growth_events", []))
-
-	for activity in activity_events:
-		if activity != null and activity.has_method("to_dict"):
-			stored_activity.push_front(activity.to_dict())
-
-	for growth_event in growth_events:
-		var message := resident_message_provider.message_for_growth_event(growth_event)
-		village_state.apply_growth_event(growth_event, message)
-		stored_growth.push_front(growth_event.to_dict())
-
+	var growth_events: Array = village_session_service.apply_activity_events(save_data, village_state, activity_events)
 	if not growth_events.is_empty():
 		call_deferred("_show_growth_events", growth_events.duplicate())
-
-	_trim_array(stored_activity, 200)
-	_trim_array(stored_growth, 200)
-	save_data["activity_events"] = stored_activity
-	save_data["growth_events"] = stored_growth
-	save_data["village_state"] = village_state.to_dict()
 
 func _show_growth_events(growth_events: Array) -> void:
 	if village_view != null and village_view.has_method("show_growth_events"):
 		village_view.show_growth_events(growth_events)
 
 func _add_rest_message_if_needed() -> void:
-	var settings = UserSettingsScript.new().load_from_dict(Dictionary(save_data.get("settings", {})))
-	if not settings.show_rest_day_messages:
-		return
-	var latest: String = village_state.get_latest_resident_message()
-	var rest_message: String = resident_message_provider.rest_day_message()
-	if latest != rest_message:
-		village_state.add_resident_message(rest_message)
-		save_data["village_state"] = village_state.to_dict()
+	village_session_service.add_rest_message_if_needed(save_data, village_state)
 
 func _save() -> void:
 	save_data["village_state"] = village_state.to_dict()
@@ -275,41 +244,3 @@ func _save() -> void:
 func _refresh_views() -> void:
 	village_view.set_village_state(village_state)
 	hud.update_state(village_state, save_data)
-
-func _trim_array(target: Array, max_size: int) -> void:
-	while target.size() > max_size:
-		target.pop_back()
-
-func _known_claude_activity_event_ids(imported_ids: Array) -> Array:
-	var lookup := {}
-	var result: Array = []
-	for id in imported_ids:
-		_add_known_id(result, lookup, String(id))
-	for activity in Array(save_data.get("activity_events", [])):
-		var activity_dict := Dictionary(activity)
-		if String(activity_dict.get("source", "")) == "claude_code_hook":
-			_add_known_id(result, lookup, String(activity_dict.get("id", "")))
-	for growth_event in Array(save_data.get("growth_events", [])):
-		var growth_dict := Dictionary(growth_event)
-		var activity_event_id := String(growth_dict.get("activity_event_id", ""))
-		if activity_event_id.begins_with("claude-"):
-			_add_known_id(result, lookup, activity_event_id)
-	return result
-
-func _push_recent_imported_ids(imported_ids: Array, new_ids: Array) -> Array:
-	var result := imported_ids.duplicate()
-	for id in new_ids:
-		var id_string := String(id)
-		if id_string == "":
-			continue
-		while result.has(id_string):
-			result.erase(id_string)
-		result.push_front(id_string)
-	_trim_array(result, 500)
-	return result
-
-func _add_known_id(target: Array, lookup: Dictionary, id: String) -> void:
-	if id == "" or lookup.has(id):
-		return
-	lookup[id] = true
-	target.append(id)

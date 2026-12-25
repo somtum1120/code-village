@@ -5,7 +5,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools" / "validate_asset_manifest.py"
 MANIFEST = ROOT / "assets" / "asset_manifest.json"
@@ -44,6 +43,7 @@ class AssetManifestToolTests(unittest.TestCase):
             cwd=ROOT,
             text=True,
             capture_output=True,
+            check=False,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("assets/placeholders", result.stderr)
@@ -62,6 +62,7 @@ class AssetManifestToolTests(unittest.TestCase):
                 cwd=ROOT,
                 text=True,
                 capture_output=True,
+                check=False,
             )
 
         self.assertNotEqual(result.returncode, 0)
@@ -85,6 +86,7 @@ class AssetManifestToolTests(unittest.TestCase):
                 cwd=ROOT,
                 text=True,
                 capture_output=True,
+                check=False,
             )
 
         self.assertNotEqual(result.returncode, 0)
@@ -120,6 +122,7 @@ class AssetManifestToolTests(unittest.TestCase):
                 cwd=ROOT,
                 text=True,
                 capture_output=True,
+                check=False,
             )
 
         self.assertNotEqual(result.returncode, 0)

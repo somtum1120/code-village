@@ -5,7 +5,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 EVENT_TOOL = ROOT / "tools" / "code_village_event.py"
 STATUS_TOOL = ROOT / "tools" / "claude_hook_status.py"
@@ -159,6 +158,7 @@ class ClaudeHookStatusToolTests(unittest.TestCase):
                 cwd=ROOT,
                 text=True,
                 capture_output=True,
+                check=False,
             )
 
         self.assertNotEqual(result.returncode, 0)
@@ -181,6 +181,7 @@ class ClaudeHookStatusToolTests(unittest.TestCase):
                 cwd=ROOT,
                 text=True,
                 capture_output=True,
+                check=False,
             )
 
         self.assertNotEqual(result.returncode, 0)

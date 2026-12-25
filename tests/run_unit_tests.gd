@@ -3,6 +3,7 @@ extends SceneTree
 const ActivityEvent = preload("res://scripts/activity/activity_event.gd")
 const AssetCatalog = preload("res://scripts/assets/asset_catalog.gd")
 const ClaudeCodeActivityIngestor = preload("res://scripts/activity/claude_code_activity_ingestor.gd")
+const ClaudeInboxCoordinator = preload("res://scripts/activity/claude_inbox_coordinator.gd")
 const GitActivityScanner = preload("res://scripts/activity/git_activity_scanner.gd")
 const ResidentMessageProvider = preload("res://scripts/dialogue/resident_message_provider.gd")
 const MainHUD = preload("res://scripts/ui/main_hud.gd")
@@ -10,6 +11,7 @@ const UserSettings = preload("res://scripts/config/user_settings.gd")
 const GrowthEvent = preload("res://scripts/village/growth_event.gd")
 const GrowthRuleEngine = preload("res://scripts/village/growth_rule_engine.gd")
 const SaveManager = preload("res://scripts/save/save_manager.gd")
+const VillageSessionService = preload("res://scripts/village/village_session_service.gd")
 const VillageSpriteLayer = preload("res://scripts/village/village_sprite_layer.gd")
 const VillageTileLayer = preload("res://scripts/village/village_tile_layer.gd")
 const VillageState = preload("res://scripts/village/village_state.gd")
@@ -23,10 +25,13 @@ func _init() -> void:
 	_test_claude_code_ingestor_sanitizes_and_dedupes()
 	_test_claude_code_ingestor_checkpoint_skips_trimmed_old_events()
 	_test_claude_code_ingestor_ignores_oversized_malformed_line()
+	_test_claude_code_ingestor_compaction_and_rewrite_detection()
+	_test_claude_inbox_coordinator_and_village_session_service()
 	_test_claude_code_inbox_grows_village_without_git()
 	_test_manual_reflection_becomes_diary_text()
 	_test_village_state()
 	_test_main_hud_does_not_prefill_local_repo_path()
+	_test_main_hud_delete_save_confirmation()
 	_test_privacy_defaults()
 	_test_git_scanner_guardrails()
 	_test_git_scanner_metadata_only()
@@ -323,6 +328,96 @@ func _test_claude_code_ingestor_ignores_oversized_malformed_line() -> void:
 	_assert(Array(second_result["events"]).is_empty(), "Claude Code malformed import should not re-read oversized line after checkpoint")
 	DirAccess.remove_absolute(inbox_path)
 
+func _test_claude_code_ingestor_compaction_and_rewrite_detection() -> void:
+	var inbox_path = OS.get_cache_dir().path_join("code_village_claude_compact_%d.jsonl" % randi())
+	var file = FileAccess.open(inbox_path, FileAccess.WRITE)
+	_assert(file != null, "Claude Code compaction inbox test file should be writable")
+	if file != null:
+		_write_claude_inbox_line(file, "claude-compact-1", ActivityEvent.TYPE_CLAUDE_CODE_SESSION)
+		_write_claude_inbox_line(file, "claude-compact-2", ActivityEvent.TYPE_CLAUDE_CODE_TURN_COMPLETED)
+		_write_claude_inbox_line(file, "claude-compact-1", ActivityEvent.TYPE_CLAUDE_CODE_SESSION)
+		file.close()
+
+	var ingestor = ClaudeCodeActivityIngestor.new()
+	ingestor.inbox_path = inbox_path
+	var first_result = ingestor.import_events([])
+	_assert(Array(first_result["events"]).size() == 2, "compaction test should import unique events")
+	_assert(int(first_result.get("skipped_duplicates", 0)) == 1, "compaction test should count duplicate IDs")
+	var first_checkpoint := Dictionary(first_result["checkpoint"])
+	_assert(String(first_checkpoint.get("header_hash", "")) != "", "checkpoint should record header hash")
+
+	# Simulate in-place compaction that shrinks the file while keeping known IDs.
+	var compact_file = FileAccess.open(inbox_path, FileAccess.WRITE)
+	if compact_file != null:
+		_write_claude_inbox_line(compact_file, "claude-compact-1", ActivityEvent.TYPE_CLAUDE_CODE_SESSION)
+		_write_claude_inbox_line(compact_file, "claude-compact-2", ActivityEvent.TYPE_CLAUDE_CODE_TURN_COMPLETED)
+		compact_file.close()
+	var after_compact = ingestor.import_events(Array(first_result["imported_ids"]), first_checkpoint)
+	_assert(Array(after_compact["events"]).is_empty(), "shrunk compacted inbox should not re-import known IDs")
+	_assert(int(after_compact.get("skipped_duplicates", 0)) == 2, "shrunk compacted inbox should skip kept duplicate IDs")
+
+	# Simulate rewrite with equal/larger size and new header content.
+	var rewrite_file = FileAccess.open(inbox_path, FileAccess.WRITE)
+	if rewrite_file != null:
+		_write_claude_inbox_line(rewrite_file, "claude-compact-new-9", ActivityEvent.TYPE_CLAUDE_CODE_SESSION, "renamed-project-longer-label")
+		_write_claude_inbox_line(rewrite_file, "claude-compact-2", ActivityEvent.TYPE_CLAUDE_CODE_TURN_COMPLETED, "renamed-project-longer-label")
+		rewrite_file.close()
+	var after_rewrite = ingestor.import_events(Array(first_result["imported_ids"]), Dictionary(after_compact["checkpoint"]))
+	var rewrite_events := Array(after_rewrite["events"])
+	_assert(rewrite_events.size() == 1, "header-hash change should reset offset and read new event")
+	if rewrite_events.size() == 1:
+		_assert(rewrite_events[0].id == "claude-compact-new-9", "header-hash change should import only unseen event")
+
+	DirAccess.remove_absolute(inbox_path)
+
+func _test_claude_inbox_coordinator_and_village_session_service() -> void:
+	var inbox_path = OS.get_cache_dir().path_join("code_village_coordinator_%d.jsonl" % randi())
+	var file = FileAccess.open(inbox_path, FileAccess.WRITE)
+	_assert(file != null, "coordinator inbox test file should be writable")
+	if file != null:
+		_write_claude_inbox_line(file, "claude-coord-1", ActivityEvent.TYPE_CLAUDE_CODE_SESSION)
+		file.close()
+
+	var ingestor = ClaudeCodeActivityIngestor.new()
+	ingestor.inbox_path = inbox_path
+	var coordinator = ClaudeInboxCoordinator.new(ingestor)
+	var save_data := {
+		"settings": {"auto_import_claude_events": false, "show_rest_day_messages": true},
+		"imported_activity_event_ids": ["claude-existing"],
+		"activity_events": [{"id": "claude-from-activity", "source": "claude_code_hook"}],
+		"growth_events": [{"activity_event_id": "claude-from-growth"}],
+	}
+	var known := coordinator.known_event_ids(save_data)
+	_assert(known.has("claude-existing"), "coordinator should include imported IDs")
+	_assert(known.has("claude-from-activity"), "coordinator should include activity IDs")
+	_assert(known.has("claude-from-growth"), "coordinator should include claude growth IDs")
+
+	var auto_skipped := coordinator.import_into_save(save_data, false)
+	_assert(bool(auto_skipped.get("skipped_by_setting", false)), "coordinator should honor auto_import_claude_events=false")
+	_assert(Array(auto_skipped.get("events", [])).is_empty(), "skipped import should return no events")
+
+	var manual_result := coordinator.import_into_save(save_data, true)
+	_assert(bool(manual_result.get("ok", false)), "manual coordinator import should succeed")
+	_assert(Array(manual_result.get("events", [])).size() == 1, "manual coordinator import should import even when auto import is off")
+	_assert(Array(save_data.get("imported_activity_event_ids", [])).has("claude-coord-1"), "coordinator should persist imported ID")
+
+	var trimmed_ids := coordinator.push_recent_imported_ids(["id-a", "id-b", "id-c"], ["id-b", "id-d"], 3)
+	_assert(trimmed_ids.size() == 3, "push_recent_imported_ids should honor max_ids")
+	_assert(trimmed_ids[0] == "id-d" and trimmed_ids[1] == "id-b", "push_recent_imported_ids should deduplicate and prepend new IDs")
+
+	var service = VillageSessionService.new()
+	var state = VillageState.new()
+	var prev_workshop: int = state.workshop_level
+	var growth := service.apply_activity_events(save_data, state, Array(manual_result.get("events", [])), 2)
+	_assert(growth.size() == 1, "VillageSessionService should emit growth event")
+	_assert(state.workshop_level == prev_workshop + 1, "VillageSessionService should update village state")
+	_assert(Array(save_data.get("activity_events", [])).size() == 2, "VillageSessionService should trim stored activity history")
+	_assert(Array(save_data.get("growth_events", [])).size() == 2, "VillageSessionService should trim stored growth history")
+	_assert(service.add_rest_message_if_needed(save_data, state), "VillageSessionService should add rest message after growth")
+	_assert(not service.add_rest_message_if_needed(save_data, state), "VillageSessionService should not duplicate identical rest message")
+
+	DirAccess.remove_absolute(inbox_path)
+
 func _test_claude_code_inbox_grows_village_without_git() -> void:
 	var inbox_path = OS.get_cache_dir().path_join("code_village_claude_growth_%d.jsonl" % randi())
 	var file = FileAccess.open(inbox_path, FileAccess.WRITE)
@@ -463,6 +558,35 @@ func _test_main_hud_does_not_prefill_local_repo_path() -> void:
 		{"title": "two"},
 		{"title": "three"},
 	]).split("\n").size() <= 4, "bottom plaques should fit title plus three entries")
+	hud.free()
+
+func _test_main_hud_delete_save_confirmation() -> void:
+	var hud = MainHUD.new()
+	hud._ready()
+	var delete_count := [0]
+	hud.save_deleted_requested.connect(func() -> void:
+		delete_count[0] = int(delete_count[0]) + 1
+	)
+	hud._on_open_settings_pressed()
+	_assert(not hud.is_delete_confirmation_visible(), "Delete Save confirmation should start hidden")
+	hud.delete_save_button.pressed.emit()
+	_assert(hud.is_delete_confirmation_visible(), "first Delete Save click should reveal confirmation")
+	_assert(not hud.delete_save_button.visible, "initial Delete Save button should hide while confirming")
+	_assert(int(delete_count[0]) == 0, "first Delete Save click must not emit save_deleted_requested")
+	hud.cancel_delete_save_button.pressed.emit()
+	_assert(not hud.is_delete_confirmation_visible(), "Cancel should hide Delete Save confirmation")
+	_assert(hud.delete_save_button.visible, "Cancel should restore Delete Save button")
+	_assert(int(delete_count[0]) == 0, "Cancel must not emit save_deleted_requested")
+	hud.delete_save_button.pressed.emit()
+	hud._toggle_settings()
+	_assert(not hud.is_delete_confirmation_visible(), "closing Settings should cancel pending Delete Save confirmation")
+	hud._on_open_settings_pressed()
+	_assert(not hud.is_delete_confirmation_visible(), "reopening Settings should keep Delete Save confirmation reset")
+	hud.delete_save_button.pressed.emit()
+	hud.confirm_delete_save_button.pressed.emit()
+	_assert(int(delete_count[0]) == 1, "Confirm Delete should emit save_deleted_requested exactly once")
+	_assert(not hud.is_delete_confirmation_visible(), "Confirm Delete should hide confirmation UI")
+	_assert(hud.delete_save_button.visible, "Confirm Delete should restore Delete Save button")
 	hud.free()
 
 func _test_privacy_defaults() -> void:

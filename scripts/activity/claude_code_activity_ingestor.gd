@@ -15,6 +15,7 @@ const ALLOWED_METADATA_KEYS := {
 	"source": true,
 }
 const CHECKPOINT_SCHEMA_VERSION := 1
+const HEADER_SAMPLE_BYTES := 512
 const MAX_INBOX_LINE_CHARS := 8192
 const MAX_REPORTED_ERRORS := 5
 
@@ -31,6 +32,8 @@ func import_events(imported_event_ids: Array, checkpoint: Dictionary = {}) -> Di
 		"inbox_path": path,
 		"checkpoint": previous_checkpoint.duplicate(true),
 		"checkpoint_changed": false,
+		"skipped_duplicates": 0,
+		"skipped_malformed": 0,
 	}
 
 	if not FileAccess.file_exists(path):
@@ -48,24 +51,25 @@ func import_events(imported_event_ids: Array, checkpoint: Dictionary = {}) -> Di
 
 	var file_length := file.get_length()
 	if file_length == 0:
-		var empty_checkpoint := _build_checkpoint(path, 0, 0)
+		var empty_checkpoint := _build_checkpoint(path, 0, 0, "", 0)
 		result["checkpoint"] = empty_checkpoint
 		result["checkpoint_changed"] = _checkpoint_has_position(previous_checkpoint)
 		return result
 
-	var start_offset := _resume_offset(previous_checkpoint, path, file_length)
-	if start_offset > 0:
-		file.seek(start_offset)
+	var start_offset := _resume_offset(previous_checkpoint, file, path, file_length)
+	file.seek(start_offset)
 
 	while not file.eof_reached():
 		var line := file.get_line().strip_edges()
 		if line == "":
 			continue
 		if line.length() > MAX_INBOX_LINE_CHARS:
+			result["skipped_malformed"] = int(result["skipped_malformed"]) + 1
 			_append_error(result["errors"], "Ignored oversized Claude Code activity line.")
 			continue
 		var parsed = JSON.parse_string(line)
 		if typeof(parsed) != TYPE_DICTIONARY:
+			result["skipped_malformed"] = int(result["skipped_malformed"]) + 1
 			_append_error(result["errors"], "Ignored malformed Claude Code activity line.")
 			continue
 		var event_dict := _sanitize_event_dict(Dictionary(parsed))
@@ -73,13 +77,18 @@ func import_events(imported_event_ids: Array, checkpoint: Dictionary = {}) -> Di
 			continue
 		var event_id := String(event_dict.get("id", ""))
 		if imported_lookup.has(event_id):
+			result["skipped_duplicates"] = int(result["skipped_duplicates"]) + 1
 			continue
 		var event = ActivityEventScript.new().load_from_dict(event_dict)
 		result["events"].append(event)
 		result["imported_ids"].append(event_id)
 		imported_lookup[event_id] = true
 
-	var next_checkpoint := _build_checkpoint(path, file.get_position(), file.get_length())
+	var end_offset := file.get_position()
+	var end_size := file.get_length()
+	var sample_len := mini(HEADER_SAMPLE_BYTES, end_size)
+	var header_hash := _file_header_hash(file, sample_len)
+	var next_checkpoint := _build_checkpoint(path, end_offset, end_size, header_hash, sample_len)
 	result["checkpoint"] = next_checkpoint
 	result["checkpoint_changed"] = not _checkpoint_equal(previous_checkpoint, next_checkpoint)
 
@@ -132,10 +141,12 @@ func _normalize_checkpoint(checkpoint: Dictionary) -> Dictionary:
 		"offset": max(0, int(checkpoint.get("offset", 0))),
 		"file_size": max(0, int(checkpoint.get("file_size", 0))),
 		"modified_time": max(0, int(checkpoint.get("modified_time", 0))),
+		"header_hash": String(checkpoint.get("header_hash", "")),
+		"header_sample_len": max(0, int(checkpoint.get("header_sample_len", 0))),
 		"updated_at": String(checkpoint.get("updated_at", "")),
 	}
 
-func _resume_offset(checkpoint: Dictionary, path: String, file_size: int) -> int:
+func _resume_offset(checkpoint: Dictionary, file: FileAccess, path: String, file_size: int) -> int:
 	if int(checkpoint.get("schema_version", 0)) != CHECKPOINT_SCHEMA_VERSION:
 		return 0
 	if String(checkpoint.get("path_hash", "")) != _path_hash(path):
@@ -143,20 +154,41 @@ func _resume_offset(checkpoint: Dictionary, path: String, file_size: int) -> int
 	var offset := int(checkpoint.get("offset", 0))
 	if offset < 0 or offset > file_size:
 		return 0
+	var saved_header_hash := String(checkpoint.get("header_hash", ""))
+	var saved_sample_len := int(checkpoint.get("header_sample_len", 0))
+	if saved_header_hash != "" and saved_sample_len > 0:
+		if file_size < saved_sample_len:
+			return 0
+		if _file_header_hash(file, saved_sample_len) != saved_header_hash:
+			return 0
 	return offset
 
-func _build_checkpoint(path: String, offset: int, file_size: int) -> Dictionary:
+func _build_checkpoint(path: String, offset: int, file_size: int, header_hash: String, header_sample_len: int) -> Dictionary:
 	return {
 		"schema_version": CHECKPOINT_SCHEMA_VERSION,
 		"path_hash": _path_hash(path),
 		"offset": max(0, offset),
 		"file_size": max(0, file_size),
 		"modified_time": max(0, int(FileAccess.get_modified_time(path))),
+		"header_hash": header_hash,
+		"header_sample_len": max(0, header_sample_len),
 		"updated_at": Time.get_datetime_string_from_system(true),
 	}
 
+func _file_header_hash(file: FileAccess, sample_len: int) -> String:
+	if sample_len <= 0:
+		return ""
+	file.seek(0)
+	var buffer := file.get_buffer(sample_len)
+	if buffer.is_empty():
+		return ""
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(buffer)
+	return ctx.finish().hex_encode().substr(0, 16)
+
 func _checkpoint_equal(left: Dictionary, right: Dictionary) -> bool:
-	for key in ["schema_version", "path_hash", "offset", "file_size", "modified_time"]:
+	for key in ["schema_version", "path_hash", "offset", "file_size", "modified_time", "header_hash", "header_sample_len"]:
 		if left.get(key) != right.get(key):
 			return false
 	return true

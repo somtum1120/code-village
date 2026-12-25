@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-and-manifest:
+    name: Python, manifest, and lint checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: python3 -m pip install --disable-pip-version-check ruff
+
+      # Godot headless CI is tracked as a follow-up in docs/issues.md (#4).
+      # Standard runners verify Python tooling, asset manifest, hook contracts,
+      # inbox compaction, lint, and diff hygiene without external secrets.
+      - name: Run check script (no Godot)
+        run: bash scripts/check.sh --agent --skip-godot --require-ruff

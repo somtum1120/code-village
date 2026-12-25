@@ -16,6 +16,9 @@ export_credentials.cfg
 export/
 build/
 builds/
+__pycache__/
+*.pyc
+.ruff_cache/
 
 # project-memory: keep hot handoff state out of git
 .ai/memory/handoff.md

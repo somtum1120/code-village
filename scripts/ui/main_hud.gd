@@ -30,6 +30,11 @@ var onboarding_settings_button: Button
 var onboarding_start_button: Button
 var settings_panel: PanelContainer
 var remove_repo_button: Button
+var delete_save_button: Button
+var delete_confirm_row: VBoxContainer
+var delete_confirm_label: Label
+var confirm_delete_save_button: Button
+var cancel_delete_save_button: Button
 var import_button: Button
 var git_scan_button: Button
 var settings_button: Button
@@ -228,9 +233,29 @@ func _build_ui() -> void:
 	remove_repo_button = _button("Remove Repo")
 	remove_repo_button.pressed.connect(_on_remove_repository_pressed)
 	repo_button_row.add_child(remove_repo_button)
-	var delete_save_button := _button("Delete Save")
+	delete_save_button = _button("Delete Save")
+	delete_save_button.name = "DeleteSaveButton"
 	delete_save_button.pressed.connect(_on_delete_save_pressed)
 	settings_box.add_child(delete_save_button)
+	delete_confirm_row = VBoxContainer.new()
+	delete_confirm_row.name = "DeleteSaveConfirmRow"
+	delete_confirm_row.add_theme_constant_override("separation", 4)
+	delete_confirm_row.visible = false
+	settings_box.add_child(delete_confirm_row)
+	delete_confirm_label = _label("Delete local save? This resets the village.", 11)
+	delete_confirm_label.add_theme_color_override("font_color", Color("#f3b08e"))
+	delete_confirm_row.add_child(delete_confirm_label)
+	var delete_confirm_buttons := HBoxContainer.new()
+	delete_confirm_buttons.add_theme_constant_override("separation", 6)
+	delete_confirm_row.add_child(delete_confirm_buttons)
+	confirm_delete_save_button = _button("Confirm Delete")
+	confirm_delete_save_button.name = "ConfirmDeleteSaveButton"
+	confirm_delete_save_button.pressed.connect(_on_confirm_delete_save_pressed)
+	delete_confirm_buttons.add_child(confirm_delete_save_button)
+	cancel_delete_save_button = _button("Cancel")
+	cancel_delete_save_button.name = "CancelDeleteSaveButton"
+	cancel_delete_save_button.pressed.connect(_on_cancel_delete_save_pressed)
+	delete_confirm_buttons.add_child(cancel_delete_save_button)
 	settings_panel.visible = false
 
 func _panel(position: Vector2, size: Vector2) -> PanelContainer:
@@ -541,6 +566,7 @@ func _on_manual_reflection_pressed() -> void:
 
 func _toggle_settings() -> void:
 	settings_panel.visible = not settings_panel.visible
+	_reset_delete_confirmation()
 	_sync_overlay_visibility()
 
 func _sync_overlay_visibility() -> void:
@@ -551,13 +577,33 @@ func _sync_overlay_visibility() -> void:
 
 func _on_open_settings_pressed() -> void:
 	settings_panel.visible = true
+	_reset_delete_confirmation()
 	_sync_overlay_visibility()
 
 func _on_remove_repository_pressed() -> void:
 	repository_removed_requested.emit()
 
 func _on_delete_save_pressed() -> void:
+	if delete_confirm_row == null:
+		return
+	delete_confirm_row.visible = true
+	delete_save_button.visible = false
+
+func _on_confirm_delete_save_pressed() -> void:
+	_reset_delete_confirmation()
 	save_deleted_requested.emit()
+
+func _on_cancel_delete_save_pressed() -> void:
+	_reset_delete_confirmation()
+
+func _reset_delete_confirmation() -> void:
+	if delete_confirm_row != null:
+		delete_confirm_row.visible = false
+	if delete_save_button != null:
+		delete_save_button.visible = true
+
+func is_delete_confirmation_visible() -> bool:
+	return delete_confirm_row != null and delete_confirm_row.visible
 
 func _on_hide_guide_pressed() -> void:
 	onboarding_dismiss_requested.emit()

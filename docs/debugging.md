@@ -11,6 +11,18 @@ Code Village のデバッグは、実ユーザーの save / Claude Code inbox �
 
 ## One Command Debug
 
+Agent 向けの 1 コマンド検証入口（lint / typecheck / dev_debug / onboarding smoke をまとめて実行）:
+
+```bash
+bash scripts/check.sh --agent
+```
+
+Godot なしの環境（GitHub Actions の `.github/workflows/ci.yml` と同じ構成）:
+
+```bash
+bash scripts/check.sh --agent --skip-godot --require-ruff
+```
+
 通常の開発確認:
 
 ```bash

@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools" / "code_village_event.py"
 SELF_TEST = ROOT / "tools" / "claude_hook_self_test.py"
@@ -357,7 +356,7 @@ class CodeVillageEventToolTests(unittest.TestCase):
                 subprocess.run(
                     command,
                     shell=True,
-                    executable="/bin/zsh",
+                    executable="/bin/sh",
                     input=json.dumps({**payload, "hook_event": hook_name}),
                     text=True,
                     cwd=tmp_dir,

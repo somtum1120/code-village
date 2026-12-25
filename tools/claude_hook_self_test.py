@@ -13,7 +13,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parents[1]
 CLAUDE_SETTINGS = ROOT / ".claude" / "settings.json"
 
@@ -63,7 +62,7 @@ def run_self_test(skip_godot: bool = False) -> None:
             subprocess.run(
                 command,
                 shell=True,
-                executable="/bin/zsh",
+                executable="/bin/sh",
                 input=json.dumps({**payload, "hook_event": hook_name}),
                 text=True,
                 cwd=tmp_dir,
@@ -92,7 +91,7 @@ def run_self_test(skip_godot: bool = False) -> None:
             timeout=20,
         )
         if result.returncode != 0:
-            raise SelfTestError("Godot import failed:\n%s%s" % (result.stdout, result.stderr))
+            raise SelfTestError(f"Godot import failed:\n{result.stdout}{result.stderr}")
 
         if not save_path.exists():
             raise SelfTestError("Godot did not create a temporary save file.")

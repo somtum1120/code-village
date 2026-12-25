@@ -195,7 +195,14 @@ printf '{"session_id":"local-test","cwd":"%s"}' "$PWD" \
 
 Godot 側は起動時と約 10 秒ごとに inbox を自動取り込みする。自動取り込みは Settings の `Auto import local Claude events` で切り替えできる。off のときも、手動で確認する場合は `Import Claude Events` を押せる。
 
-Godot 側の import は save 内の `claude_activity_import_checkpoint` を使い、前回読んだ byte offset 以降だけを tail read する。`imported_activity_event_ids` は最近 ID cache として残すが、500 件に trim されても古い行を再成長させないために checkpoint を併用する。checkpoint は raw inbox path を保存せず、path hash、offset、file size、modified time だけを保存する。inbox 自体は自動 rewrite / compaction しない。
+Godot 側の import は save 内の `claude_activity_import_checkpoint` を使い、前回読んだ byte offset 以降だけを tail read する。`imported_activity_event_ids` は最近 ID cache として残すが、500 件に trim されても古い行を再成長させないために checkpoint を併用する。checkpoint は raw inbox path を保存せず、path hash、offset、file size、modified time、header hash / sample length だけを保存する。
+
+Godot 自体は inbox を自動 rewrite / compaction しない。肥大化した inbox を重複排除・サニタイズ・件数制限で安全に圧縮したい場合は、明示的に CLI を実行する（既定 `--max-events 400` は 500 件の最近 ID cache 内に収まる）。
+
+```bash
+python3 tools/compact_claude_inbox.py --dry-run
+python3 tools/compact_claude_inbox.py
+```
 
 実際の Godot 起動で、実ユーザー保存を触らずに確認する場合は Python の smoke test を使う。
 

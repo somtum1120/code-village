@@ -29,7 +29,7 @@ GitHub Issues を現在の作業単位にする。このファイルは完了済
    - Next: P0 debug runner 後に、ゲーム内診断表示を開発時限定で作る。
 4. [#4 P1: GitHub Actions で headless regression を回す](https://github.com/yoheiuc/code-village/issues/4)
    - Labels: `priority:p1`, `scope:now`, `area:debug`, `type:task`
-   - Next: Python / manifest CI を先に入れ、Godot headless CI は実現性を確認する。
+   - Status: Python / manifest / lint CI (`.github/workflows/ci.yml`) and `scripts/check.sh` (`--agent`) added; Godot headless CI feasibility remains a follow-up.
 5. [#5 P1: Visual MVP gap を production asset 差し替え前提で整理する](https://github.com/yoheiuc/code-village/issues/5)
    - Labels: `priority:p1`, `scope:later`, `area:visual`, `type:task`
    - Later: デバッグ環境と dogfood 後に進める。
@@ -44,13 +44,13 @@ GitHub Issues を現在の作業単位にする。このファイルは完了済
    - Next: GrowthEvent ごとに村内変化、一時演出、diary/resident 文を保証する。
 9. [#9 P1: Save削除と危険操作の確認UIを追加する](https://github.com/yoheiuc/code-village/issues/9)
    - Labels: `priority:p1`, `scope:now`, `area:privacy`, `type:task`
-   - Next: Delete Local Save を 1 click で実行しない確認 UI にする。
+   - Status: Done (inline 2-step `Delete Save` confirmation in `WorkshopSettingsBoard`; `Remove Repo` stays single-click because it only unregisters the local path without deleting repo files or village growth).
 10. [#10 P1: Production asset acceptance checklist と license tracking を作る](https://github.com/yoheiuc/code-village/issues/10)
     - Labels: `priority:p1`, `scope:later`, `area:visual`, `type:task`
     - Later: 有料配布前の production asset gate と権利確認を作る。
 11. [#11 P1: Main orchestration を段階的に分離する](https://github.com/yoheiuc/code-village/issues/11)
     - Labels: `priority:p1`, `scope:later`, `area:debug`, `type:task`
-    - Later: `main.gd` の責務集中を解消し、複数 agent 作業の衝突を減らす。
+    - Status: Phase 1 done (`ClaudeInboxCoordinator` and `VillageSessionService` extracted from `scripts/main.gd`); Git scan orchestration can be split later if needed.
 12. [#13 P0: Living-being gameplay contract を定義する](https://github.com/yoheiuc/code-village/issues/13)
     - Labels: `priority:p0`, `scope:now`, `area:visual`, `type:task`
     - Next: 小さな生き物の habitat、GrowthEvent 反応、rest-day 反応を定義する。
@@ -74,7 +74,7 @@ GitHub Issues を現在の作業単位にする。このファイルは完了済
     - Later: mute、volume、play/pause、background audio opt-in、SFX rate limit を実装する。
 19. [#21 P1: inbox long-run dedupe / compaction を整備する](https://github.com/yoheiuc/code-village/issues/21)
     - Labels: `priority:p1`, `scope:later`, `area:debug`, `area:privacy`, `type:task`
-    - Later: 長時間起動と巨大 inbox で重複成長や UI stall を起こさないようにする。
+    - Status: Done (`tools/compact_claude_inbox.py` atomic dedupe/sanitization/cap CLI + checkpoint `header_hash` rewrite detection and unit/Godot tests).
 20. [#22 P2: native macOS menu bar / Dock integration feasibility を検証する](https://github.com/yoheiuc/code-village/issues/22)
     - Labels: `priority:p2`, `scope:later`, `area:release`, `area:privacy`, `type:task`
     - Later: Swift / AppKit helper、Godot native plugin、wrapper の実現性と signing 影響を比較する。
@@ -200,6 +200,14 @@ GitHub Issues を現在の作業単位にする。このファイルは完了済
    - Evidence: `assets/placeholders/characters/pond_friend.svg`, manifest `visible_when.latest_resident_message=rest_day`, Claude empty import rest message, and GDScript/validator assertions
 54. First-run free-user aha loop
    - Evidence: `village_started -> plaza_decorated`, `Start Village` onboarding event, plaza growth unit assertions, and no Git/Claude activity spoofing
+55. Python / manifest CI and one-command agent check script (Issue #4 partial)
+   - Evidence: `.github/workflows/ci.yml` (secret-free `ubuntu-latest` Python 3.12 + `ruff`), `scripts/check.sh` (`--agent`, `--skip-godot`, `--with-export`, `--require-ruff`, `--require-pyright`), POSIX `/bin/sh` hook test runner portability, and restored `.claude/settings.json` local hook config
+56. Two-step Delete Save confirmation UI (Issue #9)
+   - Evidence: `MainHUD` inline `DeleteSaveConfirmRow` (`Confirm Delete` / `Cancel`, auto-reset on Settings toggle) and `_test_main_hud_delete_save_confirmation()` in `tests/run_unit_tests.gd`
+57. `main.gd` phase-1 responsibility split (Issue #11 partial)
+   - Evidence: `scripts/activity/claude_inbox_coordinator.gd`, `scripts/village/village_session_service.gd`, thinner `scripts/main.gd`, and `_test_claude_inbox_coordinator_and_village_session_service()` in `tests/run_unit_tests.gd`
+58. Claude inbox long-run dedupe / compaction (Issue #21)
+   - Evidence: `tools/compact_claude_inbox.py` (atomic rewrite, ID dedupe, privacy allowlist sanitization, default `--max-events 400` within the 500-ID cache), `header_hash`/`header_sample_len` rewrite detection and duplicate/malformed counters in `ClaudeCodeActivityIngestor`, `tests/test_compact_claude_inbox.py`, and `_test_claude_code_ingestor_compaction_and_rewrite_detection()` in `tests/run_unit_tests.gd`
 
 ## P0
 

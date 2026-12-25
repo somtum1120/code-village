@@ -14,7 +14,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOT_DIR = ROOT / "artifacts" / "screenshots"
 EVENT_TOOL = ROOT / "tools" / "code_village_event.py"
@@ -286,7 +285,7 @@ def _write_save(path: Path, data: dict[str, Any]) -> None:
 
 
 def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def _require_tool(name: str) -> None:

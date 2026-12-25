@@ -15,16 +15,17 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable
-
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_TESTS = [
     "tests/test_code_village_event.py",
     "tests/test_asset_manifest_tool.py",
     "tests/test_claude_hook_status.py",
+    "tests/test_compact_claude_inbox.py",
     "tests/test_macos_export_tool.py",
 ]
 FORBIDDEN_PRIVACY_STRINGS = [
@@ -219,12 +220,14 @@ def run_command(
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
         return CheckResult(
             name=name,
             status="failed",
             duration_seconds=time.monotonic() - start,
             command=join_command(command),
-            detail=f"timeout after {timeout}s\n{trim_output((exc.stdout or '') + (exc.stderr or ''))}",
+            detail=f"timeout after {timeout}s\n{trim_output(stdout + stderr)}",
         )
 
     detail = trim_output(result.stdout + result.stderr)

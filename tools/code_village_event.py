@@ -13,7 +13,6 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-
 ALLOWED_TYPES = {"claude_code_session", "claude_code_turn_completed"}
 DEFAULT_INBOX = Path.home() / "Library/Application Support/Code Village/activity_inbox/claude_code_events.jsonl"
 
@@ -73,9 +72,9 @@ def build_event(args: argparse.Namespace, payload: dict[str, Any]) -> dict[str, 
 
     return {
         "schema_version": 1,
-        "id": f"claude-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid.uuid4().hex[:8]}",
+        "id": f"claude-{dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid.uuid4().hex[:8]}",
         "type": args.type,
-        "occurred_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "occurred_at": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "source": "claude_code_hook",
         "repository_id": "",
         "metadata": {key: value for key, value in metadata.items() if value},

@@ -16,7 +16,6 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CLAUDE_SETTINGS = ROOT / ".claude" / "settings.json"
 DEFAULT_INBOX = Path.home() / "Library/Application Support/Code Village/activity_inbox/claude_code_events.jsonl"
@@ -243,7 +242,7 @@ def inspect_inbox(
 
 def _event_privacy_issues(event: dict[str, Any]) -> list[str]:
     issues: list[str] = []
-    for key in event.keys():
+    for key in event:
         key_string = str(key)
         if key_string in PRIVATE_FIELD_KEYS:
             issues.append(f"private top-level key: {key_string}")
@@ -255,7 +254,7 @@ def _event_privacy_issues(event: dict[str, Any]) -> list[str]:
         issues.append("metadata must be an object")
         return issues
 
-    for key in metadata.keys():
+    for key in metadata:
         key_string = str(key)
         if key_string in PRIVATE_FIELD_KEYS:
             issues.append(f"private metadata key: {key_string}")
